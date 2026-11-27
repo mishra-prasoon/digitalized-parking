@@ -1,40 +1,41 @@
 {% extends "base.html" %}
+{% block title %}Exit kiosk | ParkEase{% endblock %}
 {% block content %}
-<h2>💳 Exit Kiosk</h2>
+<h1>Exit kiosk</h1>
 
-<div style="display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start;">
-  <div>
-    <video id="video" width="340" height="255" autoplay style="border:2px solid var(--border); background:#111;"></video>
+<div class="split">
+  <section class="panel" aria-label="Camera and photo upload">
+    <video id="video" width="340" height="255" autoplay muted playsinline></video>
     <canvas id="canvas" width="340" height="255" style="display:none;"></canvas>
     <div style="margin-top:12px;">
-      <button id="captureBtn" type="button">📸 Capture from Camera</button>
+      <button id="captureBtn" type="button">Capture plate</button>
       <div style="margin-top:10px; font-size:13px; color:var(--muted);">or upload a photo instead:</div>
-      <input type="file" id="fileInput" accept="image/*" style="margin-top:6px;">
+      <input type="file" id="fileInput" aria-label="Upload a plate photo" accept="image/*" style="margin-top:6px;">
     </div>
-  </div>
+  </section>
 
-  <div style="flex:1; min-width:260px;">
+  <section class="stack" aria-label="Gate controls">
     <div id="manualEntry" style="background:#f9fafb; border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:16px;">
       <p style="margin:0 0 8px; font-weight:600;">Or enter plate manually:</p>
-      <input type="text" id="manualPlate" placeholder="e.g. UP65AB1234">
+      <input type="text" id="manualPlate" aria-label="Registration number" maxlength="15" placeholder="e.g. UP65AB1234">
       <br>
       <button id="manualSubmit" type="button" style="margin-top:10px;">Scan for Exit</button>
     </div>
 
-    <div id="result" style="background:#f9fafb; border:1px solid var(--border); border-radius:10px; padding:20px; min-height:60px; font-size:17px;">
+    <div id="result" class="panel" role="status">
       Waiting for a vehicle...
     </div>
-  </div>
+  </section>
 </div>
 
-<p style="margin-top:28px;"><a href="{% url 'staff_dashboard' %}">← Back to Dashboard</a></p>
+<p style="margin-top:28px;"><a href="{% url 'staff_dashboard' %}">Back to overview</a></p>
 
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script>
 const CSRF_TOKEN = '{{ csrf_token }}';
-const RAZORPAY_KEY_ID = '{{ razorpay_key_id }}';
+const RAZORPAY_KEY_ID = '{{ razorpay_key_id|escapejs }}';
 
-navigator.mediaDevices.getUserMedia({ video: true })
+navigator.mediaDevices?.getUserMedia({ video: true })
   .then(s => { document.getElementById('video').srcObject = s; })
   .catch(err => {
     document.getElementById('result').innerText =
@@ -42,18 +43,30 @@ navigator.mediaDevices.getUserMedia({ video: true })
   });
 
 function showMessage(text, color) {
-  document.getElementById('result').innerHTML = '<span style="color:' + (color || 'inherit') + '; font-weight:600;">' + text + '</span>';
+  const result = document.getElementById('result');
+  result.textContent = text;
+  result.style.color = color || '';
 }
 
-function showPaymentFallback(data) {
-  document.getElementById('result').innerHTML =
-    '<div style="color:#9a3412; font-weight:600;">⚠️ Online payment is unavailable right now.</div>' +
-    '<div style="margin-top:6px; color:var(--muted); font-size:13px;">' + (data.payment_error || '') + '</div>' +
-    '<div style="margin-top:14px;">Plate: <strong>' + data.plate + '</strong> &nbsp;|&nbsp; Fee: <strong>₹' + data.fee + '</strong></div>' +
-    '<div style="margin-top:14px;">' +
-    '<button id="retryPayBtn" type="button">🔁 Retry Online Payment</button> ' +
-    '<button id="payCashBtn" type="button" style="background:var(--green); margin-left:8px;">💵 Pay with Cash</button>' +
-    '</div>';
+function showPaymentFallback(data, detail = 'Online payment is unavailable.') {
+  showMessage(`${detail}\nPlate: ${data.plate} · Fee: ₹${data.fee}`);
+  const result = document.getElementById('result');
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.id = 'retryPayBtn';
+  retry.textContent = 'Resume online payment';
+  actions.append(retry);
+  if (data.payment_unavailable) {
+    const cash = document.createElement('button');
+    cash.type = 'button';
+    cash.id = 'payCashBtn';
+    cash.textContent = 'Record cash received';
+    cash.className = 'secondary';
+    actions.append(cash);
+  }
+  result.append(actions);
 
   document.getElementById('retryPayBtn').addEventListener('click', () => {
     const formData = new FormData();
@@ -77,7 +90,7 @@ function showPaymentFallback(data) {
       .catch(err => showMessage('Retry failed: ' + err, 'var(--red)'));
   });
 
-  document.getElementById('payCashBtn').addEventListener('click', () => {
+  document.getElementById('payCashBtn')?.addEventListener('click', () => {
     const formData = new FormData();
     formData.append('transaction_id', data.transaction_id);
     fetch('{% url "exit_confirm_cash" %}', {
@@ -129,12 +142,19 @@ function openCheckout(scanData) {
     },
     modal: {
       ondismiss: function () {
-        showMessage('⚠️ Payment cancelled. Please retry payment for plate ' + scanData.plate + '.', '#9a3412');
+        showPaymentFallback(scanData, 'Checkout dismissed. The session is still awaiting payment.');
       }
     },
     theme: { color: '#2563eb' }
   };
+  if (!window.Razorpay) {
+    showPaymentFallback(scanData, 'Checkout could not load.');
+    return;
+  }
   const rzp = new Razorpay(options);
+  rzp.on('payment.failed', () => {
+    showPaymentFallback(scanData, 'Payment failed. The session is still awaiting payment.');
+  });
   rzp.open();
 }
 

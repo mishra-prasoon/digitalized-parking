@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from core.models import ParkingSlot, Vehicle
@@ -53,3 +53,17 @@ class EntryCheckInTests(TestCase):
     def test_no_plate_and_no_images_returns_400(self):
         response = self.client.post(reverse('entry_check_in'), {})
         self.assertEqual(response.status_code, 400)
+
+    def test_check_in_requires_csrf_for_staff_session(self):
+        browser = Client(enforce_csrf_checks=True)
+        browser.force_login(self.staff)
+        response = browser.post(reverse('entry_check_in'), {'manual_plate': 'UP65AB1234'})
+        self.assertEqual(response.status_code, 403)
+
+    def test_check_in_rejects_unconfirmed_image_submission(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        response = self.client.post(reverse('entry_check_in'), {
+            'images': SimpleUploadedFile('plate.png', b'photo'),
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Transaction.objects.exists())

@@ -125,6 +125,8 @@ def read_plate_from_array(img):
 
 
 def read_plate_from_bytes(image_bytes):
+    if not image_bytes:
+        return ReadResult(None, 0, "", False)
     arr = np.frombuffer(image_bytes, dtype=np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     return read_plate_from_array(img)

@@ -1,6 +1,6 @@
 from django.contrib.auth import login
 from django.core.exceptions import PermissionDenied
-from django.db.models import Sum
+from django.db.models import Exists, OuterRef, Sum
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.generic import CreateView
@@ -37,8 +37,10 @@ def staff_dashboard_home(request):
     from parking.models import Transaction
     from payments.models import Payment
 
-    slots = ParkingSlot.objects.all().order_by('slot_id')
-    today = timezone.now().date()
+    slots = ParkingSlot.objects.annotate(occupied=Exists(
+        Transaction.objects.filter(slot=OuterRef("pk")).exclude(status=Transaction.Status.CLOSED)
+    )).order_by('slot_id')
+    today = timezone.localdate()
     today_revenue = Payment.objects.filter(status='paid', created_at__date=today).aggregate(total=Sum('amount_paise'))['total'] or 0
     active_count = Transaction.objects.exclude(status='closed').count()
 

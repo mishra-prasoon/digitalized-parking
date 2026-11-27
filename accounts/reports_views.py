@@ -35,9 +35,10 @@ def reports_home(request):
         .order_by('day')
     )
     exits_map = {row['day']: row['exited'] for row in exits_by_day}
+    entries_map = {row['day']: row['entered'] for row in entries_by_day}
     daily_occupancy = [
-        {'day': row['day'], 'entered': row['entered'], 'exited': exits_map.get(row['day'], 0)}
-        for row in entries_by_day
+        {'day': day, 'entered': entries_map.get(day, 0), 'exited': exits_map.get(day, 0)}
+        for day in sorted(entries_map.keys() | exits_map.keys())
     ]
     currently_parked = Transaction.objects.exclude(status=Transaction.Status.CLOSED).count()
 

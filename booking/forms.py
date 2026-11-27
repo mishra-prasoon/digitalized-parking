@@ -1,7 +1,9 @@
 from django import forms
+from anpr.pipeline import PLATE_REGEX
 
 from core.models import Vehicle
 from .models import Booking
+
 
 
 class AvailabilityForm(forms.Form):
@@ -16,6 +18,12 @@ class AvailabilityForm(forms.Form):
 
 
 class VehicleForm(forms.ModelForm):
+    def clean_plate(self):
+        plate = ''.join(self.cleaned_data['plate'].upper().split())
+        if not PLATE_REGEX.fullmatch(plate):
+            raise forms.ValidationError('Enter a valid vehicle registration number.')
+        return plate
+
     class Meta:
         model = Vehicle
         fields = ['plate', 'vehicle_type']

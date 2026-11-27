@@ -34,6 +34,12 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
+Create an active tariff in Django admin before testing checkout. Reservations are confirmed in the driver portal. Parking fees are collected at exit.
+
+### Updating an existing database
+
+Run `python manage.py migrate` before starting the updated app. The parking migration enforces one active session per vehicle and per slot. Resolve any duplicate open or awaiting-payment sessions in your existing data before applying the migration. The migration does not select or remove records on your behalf.
+
 ## Key Design Decisions
 - Custom user model set up before first migration to avoid auth table conflicts.
 - Slot occupancy is derived from live Transaction status (not a stored flag), preventing drift.
@@ -43,7 +49,7 @@ python manage.py runserver
 - Razorpay webhook is a documented, deliberate scope exclusion (requires public URL / ngrok); client-side verify-on-callback is the primary path for this project.
 
 ## Testing
-57+ automated tests across all apps, including a concurrency test for slot allocation. Run with:
+Automated tests across all apps, including a concurrency test for slot allocation. Run with:
 ```bash
 python manage.py test
 ```

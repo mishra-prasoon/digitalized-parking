@@ -27,5 +27,17 @@ class Transaction(models.Model):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
     fee = models.DecimalField(max_digits=8, decimal_places=2, default=0)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['vehicle'], condition=models.Q(status__in=['open', 'awaiting_payment']),
+                name='parking_one_active_session_per_vehicle',
+            ),
+            models.UniqueConstraint(
+                fields=['slot'], condition=models.Q(status__in=['open', 'awaiting_payment']),
+                name='parking_one_active_session_per_slot',
+            ),
+        ]
+
     def __str__(self):
         return f'{self.vehicle_id} @ {self.slot_id} ({self.status})'

@@ -1,16 +1,13 @@
 {% extends "base.html" %}
+{% block title %}Driver overview | ParkEase{% endblock %}
 {% block content %}
-<h2>👋 Welcome, {{ user.username }}</h2>
-<p>Manage your vehicles, bookings, and parking history from here.</p>
-
-<div class="topnav-links">
-  <a href="{% url 'my_bookings' %}">📋 My Bookings</a>
-  <a href="{% url 'create_booking' %}">➕ Book a Slot</a>
-  <a href="{% url 'add_vehicle' %}">🚙 Add Vehicle</a>
+<header class="page-heading">
+  <h1>Welcome, {{ user.username }}</h1>
+  <p>Plan your next visit or check an existing reservation.</p>
+</header>
+<div class="action-grid">
+  <a class="panel" href="{% url 'create_booking' %}"><h3>Book parking</h3><p>Choose a vehicle, time, and available slot.</p></a>
+  <a class="panel" href="{% url 'my_bookings' %}"><h3>My bookings</h3><p>View reservation times and statuses.</p></a>
+  <a class="panel" href="{% url 'add_vehicle' %}"><h3>Add a vehicle</h3><p>Save a registration number for future visits.</p></a>
 </div>
-
-<form method="post" action="{% url 'logout' %}" style="margin-top:24px;">
-  {% csrf_token %}
-  <button type="submit" style="background:var(--red);">Logout</button>
-</form>
 {% endblock %}

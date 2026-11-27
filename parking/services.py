@@ -1,8 +1,9 @@
 import math
+from django.db import IntegrityError
 from django.db import transaction as db_transaction
 from django.utils import timezone
 
-from core.models import ParkingSlot
+from core.models import ParkingSlot, Vehicle
 from booking.models import Booking
 from .models import Tariff, Transaction
 
@@ -27,6 +28,7 @@ def _matching_booking(vehicle, now):
 def allocate_and_check_in(vehicle):
     now = timezone.now()
 
+    Vehicle.objects.select_for_update().get(pk=vehicle.pk)
     if Transaction.objects.filter(vehicle=vehicle, status__in=[Transaction.Status.OPEN, Transaction.Status.AWAITING_PAYMENT]).exists():
         raise AllocationError('Vehicle already has an open session.')
 
@@ -36,6 +38,8 @@ def allocate_and_check_in(vehicle):
         # Pre-booked vehicle: go straight to its reserved slot, but guard
         # against the slot somehow still being occupied by someone else.
         slot = ParkingSlot.objects.select_for_update().get(pk=booking.slot_id)
+        if not slot.is_active:
+            raise AllocationError('Your reserved slot is inactive. Please contact staff.')
         if Transaction.objects.filter(
             slot=slot, status__in=[Transaction.Status.OPEN, Transaction.Status.AWAITING_PAYMENT]
         ).exists():
@@ -56,15 +60,17 @@ def allocate_and_check_in(vehicle):
             ParkingSlot.objects.select_for_update(skip_locked=True)
             .filter(is_active=True)
             .exclude(pk__in=reserved_slot_ids)
-            .exclude(transactions__status=Transaction.Status.OPEN)
+            .exclude(transactions__status__in=[Transaction.Status.OPEN, Transaction.Status.AWAITING_PAYMENT])
             .order_by('slot_id')
             .first()
         )
         if slot is None:
             raise AllocationError('Lot full.')
 
-    txn = Transaction.objects.create(vehicle=vehicle, slot=slot, booking=booking)
-    return txn
+    try:
+        return Transaction.objects.create(vehicle=vehicle, slot=slot, booking=booking)
+    except IntegrityError as exc:
+        raise AllocationError('The slot or vehicle already has an active session. Please retry.') from exc
 
 
 def calculate_fee(entry_time, exit_time, tariff):
@@ -80,6 +86,9 @@ def check_out(vehicle):
         vehicle=vehicle, status=Transaction.Status.OPEN
     ).first()
     if txn is None:
+        pending = Transaction.objects.filter(vehicle=vehicle, status=Transaction.Status.AWAITING_PAYMENT).first()
+        if pending is not None:
+            return pending
         raise AllocationError('No open session for this vehicle.')
 
     tariff = Tariff.objects.filter(is_active=True).first()

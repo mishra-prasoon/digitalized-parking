@@ -1,38 +1,48 @@
 {% extends "base.html" %}
+{% block title %}Parking reports | ParkEase{% endblock %}
 {% block content %}
-<h2>📈 Reports</h2>
-<p><a href="{% url 'staff_dashboard' %}">← Back to Dashboard</a></p>
+<h1>Parking reports</h1>
+<p>Activity and revenue over the last seven days.</p>
+<div class="metrics">
+  <div class="metric"><span>Active sessions</span><strong>{{ currently_parked }}</strong></div>
+  <div class="metric"><span>Revenue in the last 7 days</span><strong>₹{{ week_total_rupees|floatformat:2 }}</strong></div>
+  <div class="metric"><span>Busiest hour</span><strong>{% if busiest_hour %}{{ busiest_hour.hour }}:00{% else %}—{% endif %}</strong></div>
+</div>
+<div class="stack">
 
-<h3>1️⃣ Daily Occupancy Report (last 7 days)</h3>
-<p style="color:var(--muted); font-size:14px;">Currently parked right now: <strong>{{ currently_parked }}</strong></p>
-<table>
+<section class="panel">
+<h3>Daily Occupancy Report (last 7 days)</h3>
+<div class="table-scroll" tabindex="0"><table>
   <tr><th>Date</th><th>Vehicles Entered</th><th>Vehicles Exited</th></tr>
   {% for row in daily_occupancy %}
   <tr><td>{{ row.day }}</td><td>{{ row.entered }}</td><td>{{ row.exited }}</td></tr>
   {% empty %}
   <tr><td colspan="3" style="color:var(--muted);">No activity in the last 7 days.</td></tr>
   {% endfor %}
-</table>
+</table></div>
+</section>
 
-<h3 style="margin-top:36px;">2️⃣ Revenue Report (last 7 days)</h3>
-<p style="color:var(--muted); font-size:14px;">Total revenue this week: <strong style="color:var(--green); font-size:18px;">₹{{ week_total_rupees }}</strong></p>
-<table>
+<section class="panel">
+<h3>Revenue Report (last 7 days)</h3>
+<div class="table-scroll" tabindex="0"><table>
   <tr><th>Date</th><th>Revenue Collected</th></tr>
   {% for row in revenue_rows %}
   <tr><td>{{ row.day }}</td><td>₹{{ row.total_rupees }}</td></tr>
   {% empty %}
   <tr><td colspan="2" style="color:var(--muted);">No payments recorded in the last 7 days.</td></tr>
   {% endfor %}
-</table>
+</table></div>
+</section>
 
-<h3 style="margin-top:36px;">3️⃣ Peak Hours Report (entries by hour, last 7 days)</h3>
+<section class="panel">
+<h3>Peak Hours Report (entries by hour, last 7 days)</h3>
 {% if busiest_hour %}
 <p style="color:var(--muted); font-size:14px;">Busiest hour: <strong>{{ busiest_hour.hour }}:00 – {{ busiest_hour.hour }}:59</strong> ({{ busiest_hour.count }} entries)</p>
 {% endif %}
 <div style="display:flex; align-items:flex-end; gap:3px; height:140px; margin:16px 0; border-bottom:1px solid var(--border); padding-bottom:4px;">
   {% for h in peak_hours %}
   <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%;">
-    <div style="width:100%; background:{% if busiest_hour and h.hour == busiest_hour.hour %}var(--primary){% else %}#c7d2fe{% endif %};
+    <div style="width:100%; background:{% if busiest_hour and h.hour == busiest_hour.hour %}var(--primary){% else %}#b4ccbd{% endif %};
       height:{% widthratio h.count busiest_hour.count|default:1 100 %}%; min-height:2px; border-radius:2px 2px 0 0;" title="{{ h.hour }}:00 - {{ h.count }} entries"></div>
   </div>
   {% endfor %}
@@ -43,15 +53,17 @@
   {% endfor %}
 </div>
 
-<h3 style="margin-top:36px;">4️⃣ Transaction Log (most recent 25)</h3>
-<table>
+</section>
+<section class="panel">
+<h3>Transaction Log (most recent 25)</h3>
+<div class="table-scroll" tabindex="0"><table>
   <tr><th>Vehicle</th><th>Slot</th><th>Entry</th><th>Exit</th><th>Status</th><th>Fee</th></tr>
   {% for t in recent_transactions %}
   <tr>
     <td>{{ t.vehicle_id }}</td>
     <td>{{ t.slot_id }}</td>
     <td>{{ t.entry_time|date:"d M, H:i" }}</td>
-    <td>{% if t.exit_time %}{{ t.exit_time|date:"d M, H:i" }}{% else %}\u2014{% endif %}</td>
+    <td>{% if t.exit_time %}{{ t.exit_time|date:"d M, H:i" }}{% else %}—{% endif %}</td>
     <td>
       <span style="padding:3px 8px; border-radius:10px; font-size:11px; font-weight:600;
         {% if t.status == 'open' %}background:#fee2e2; color:#991b1b;
@@ -65,10 +77,12 @@
   {% empty %}
   <tr><td colspan="6" style="color:var(--muted);">No transactions yet.</td></tr>
   {% endfor %}
-</table>
+</table></div>
+</section>
 
-<h3 style="margin-top:36px;">5️⃣ Slot Utilization Report (last 7 days)</h3>
-<table>
+<section class="panel">
+<h3>Slot Utilization Report (last 7 days)</h3>
+<div class="table-scroll" tabindex="0"><table>
   <tr><th>Slot</th><th>Zone</th><th>Sessions</th><th>Hours Used</th><th>Utilization</th></tr>
   {% for u in utilization %}
   <tr>
@@ -84,5 +98,7 @@
     </td>
   </tr>
   {% endfor %}
-</table>
+</table></div>
+</section>
+</div>
 {% endblock %}

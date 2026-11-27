@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
+from django.db import IntegrityError, transaction
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -13,7 +13,10 @@ from .models import Booking
 
 
 def _parse_local(dt_str):
-    dt = parse_datetime(dt_str) if dt_str else None
+    try:
+        dt = parse_datetime(dt_str) if dt_str else None
+    except ValueError:
+        return None
     if dt and timezone.is_naive(dt):
         dt = timezone.make_aware(dt)
     return dt
@@ -71,13 +74,14 @@ def select_slot(request):
     })
 
 
+@transaction.atomic
 def confirm_slot_booking(request):
     """Step 3: create the booking for the chosen slot."""
     if request.method != 'POST':
         return redirect('create_booking')
 
     vehicle = get_object_or_404(Vehicle, plate=request.POST.get('vehicle'), owner=request.user)
-    slot = get_object_or_404(ParkingSlot, pk=request.POST.get('slot'))
+    slot = get_object_or_404(ParkingSlot.objects.select_for_update(), pk=request.POST.get('slot'), is_active=True)
     start = _parse_local(request.POST.get('start'))
     end = _parse_local(request.POST.get('end'))
 
@@ -95,14 +99,14 @@ def confirm_slot_booking(request):
 
 def my_bookings(request):
     bookings = Booking.objects.filter(user=request.user).order_by('-start_time')
-    return render(request, 'booking/list.html', {'bookings': bookings})
+    return render(request, 'booking/list.html', {'bookings': bookings, 'now': timezone.now()})
 
 
 def cancel_booking(request, pk):
     booking = get_object_or_404(Booking, pk=pk, user=request.user)
-    if request.method == 'POST' and booking.status == Booking.Status.CONFIRMED:
-        booking.status = Booking.Status.CANCELLED
-        booking.save()
+    if request.method == 'POST' and Booking.objects.filter(
+        pk=booking.pk, status=Booking.Status.CONFIRMED, start_time__gt=timezone.now()
+    ).update(status=Booking.Status.CANCELLED):
         messages.success(request, 'Booking cancelled.')
     return redirect('my_bookings')
 
@@ -113,9 +117,13 @@ def add_vehicle(request):
         if form.is_valid():
             vehicle = form.save(commit=False)
             vehicle.owner = request.user
-            vehicle.save()
-            messages.success(request, f'Vehicle {vehicle.plate} added.')
-            return redirect('create_booking')
+            try:
+                Vehicle.objects.create(plate=vehicle.plate, owner=request.user, vehicle_type=vehicle.vehicle_type)
+            except IntegrityError:
+                form.add_error('plate', 'This vehicle is already registered.')
+            else:
+                messages.success(request, f'Vehicle {vehicle.plate} added.')
+                return redirect('create_booking')
     else:
         form = VehicleForm()
     return render(request, 'booking/add_vehicle.html', {'form': form})

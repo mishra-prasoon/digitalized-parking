@@ -12,4 +12,4 @@ class CustomUser(AbstractUser):
 
     @property
     def is_staff_member(self):
-        return self.role == self.Role.STAFF
+        return self.is_superuser or self.role == self.Role.STAFF

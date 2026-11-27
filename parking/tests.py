@@ -1,8 +1,9 @@
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from django.contrib.auth import get_user_model
 from django.db import connections
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.utils import timezone
 
 from core.models import ParkingSlot, Vehicle
@@ -29,6 +30,13 @@ class AllocationTests(TestCase):
         allocate_and_check_in(self.vehicle)
         with self.assertRaises(AllocationError):
             allocate_and_check_in(self.vehicle)
+
+    def test_walk_in_cannot_take_slot_awaiting_payment(self):
+        original = allocate_and_check_in(self.vehicle)
+        check_out(self.vehicle)
+        walk_in = Vehicle.objects.create(plate='DL01XY9999')
+        new_session = allocate_and_check_in(walk_in)
+        self.assertNotEqual(new_session.slot_id, original.slot_id)
 
     def test_lot_full(self):
         v2 = Vehicle.objects.create(plate='DL01XY9999')
@@ -94,6 +102,11 @@ class CheckOutTests(TestCase):
         with self.assertRaises(AllocationError):
             check_out(self.vehicle)
 
+    def test_checkout_resumes_existing_pending_session(self):
+        allocate_and_check_in(self.vehicle)
+        pending = check_out(self.vehicle)
+        self.assertEqual(check_out(self.vehicle).pk, pending.pk)
+
     def test_checkout_sets_awaiting_payment(self):
         allocate_and_check_in(self.vehicle)
         txn = check_out(self.vehicle)
@@ -101,6 +114,7 @@ class CheckOutTests(TestCase):
         self.assertGreaterEqual(txn.fee, 20)
 
 
+@skipUnlessDBFeature("has_select_for_update_skip_locked")
 class ConcurrencyTests(TransactionTestCase):
     def setUp(self):
         self.num_slots = 10
@@ -139,3 +153,23 @@ class ConcurrencyTests(TransactionTestCase):
         self.assertEqual(len(successes), self.num_slots)
         self.assertEqual(len(failures), len(self.vehicles) - self.num_slots)
         self.assertEqual(len(assigned_slots), len(set(assigned_slots)))  # no duplicates
+
+    def test_same_vehicle_cannot_check_in_concurrently(self):
+        vehicle = self.vehicles[0]
+        barrier = threading.Barrier(2)
+
+        def check_in():
+            try:
+                barrier.wait(timeout=5)
+                allocate_and_check_in(vehicle)
+                return True
+            except AllocationError:
+                return False
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(lambda _: check_in(), range(2)))
+
+        self.assertEqual(sum(results), 1)
+        self.assertEqual(Transaction.objects.filter(vehicle=vehicle).count(), 1)

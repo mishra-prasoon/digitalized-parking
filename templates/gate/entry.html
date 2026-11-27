@@ -1,47 +1,48 @@
 {% extends "base.html" %}
+{% block title %}Entry gate | ParkEase{% endblock %}
 {% block content %}
-<h2>🚗 Entry Gate</h2>
+<h1>Entry gate</h1>
 
-<div style="display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start;">
-  <div>
-    <video id="video" width="340" height="255" autoplay style="border:2px solid var(--border); background:#111;"></video>
+<div class="split">
+  <section class="panel" aria-label="Camera and photo upload">
+    <video id="video" width="340" height="255" autoplay muted playsinline></video>
     <canvas id="canvas" width="340" height="255" style="display:none;"></canvas>
     <div style="margin-top:12px;">
-      <button id="captureBtn" type="button">📸 Capture from Camera</button>
+      <button id="captureBtn" type="button">Capture plate</button>
       <div style="margin-top:10px; font-size:13px; color:var(--muted);">or upload a photo instead:</div>
-      <input type="file" id="fileInput" accept="image/*" style="margin-top:6px;">
+      <input type="file" id="fileInput" aria-label="Upload a plate photo" accept="image/*" style="margin-top:6px;">
     </div>
-  </div>
+  </section>
 
-  <div style="flex:1; min-width:260px;">
-    <div id="result" style="background:#f9fafb; border:1px solid var(--border); border-radius:10px; padding:20px; min-height:80px; font-size:17px;">
+  <section class="stack" aria-label="Gate controls">
+    <div id="result" class="panel" role="status">
       Waiting for a vehicle...
     </div>
 
     <div id="confirmBox" style="display:none; margin-top:16px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:16px;">
       <p style="margin:0 0 10px; color:#1e40af; font-weight:600;">Confirm plate before opening the barrier:</p>
-      <input type="text" id="confirmPlate" style="font-size:18px; font-weight:700; letter-spacing:1px;">
+      <input type="text" id="confirmPlate" aria-label="Confirm registration number" maxlength="15" style="font-size:18px; font-weight:700; letter-spacing:1px;">
       <div style="margin-top:12px;">
-        <button id="confirmBtn" type="button" style="background:var(--green, #16a34a);">✅ Confirm &amp; Open Barrier</button>
-        <button id="retryBtn" type="button" style="margin-left:8px; background:var(--muted, #6b7280);">🔄 Retry</button>
+        <button id="confirmBtn" type="button" style="background:var(--green, #16a34a);">Confirm check-in</button>
+        <button id="retryBtn" type="button" style="margin-left:8px; background:var(--muted, #6b7280);">Scan again</button>
       </div>
     </div>
 
-    <div id="manualEntry" style="display:none; margin-top:16px; background:#fff7ed; border:1px solid #fed7aa; border-radius:10px; padding:16px;">
-      <p style="margin:0 0 8px; color:#9a3412; font-weight:600;">⚠️ No plate detected. Enter manually:</p>
-      <input type="text" id="manualPlate" placeholder="e.g. UP65AB1234">
+    <div id="manualEntry" style=" margin-top:16px; background:#fff7ed; border:1px solid #fed7aa; border-radius:10px; padding:16px;">
+      <p style="margin:0 0 8px; color:#9a3412; font-weight:600;">Enter a plate manually</p>
+      <input type="text" id="manualPlate" aria-label="Registration number" maxlength="15" placeholder="e.g. UP65AB1234">
       <br>
       <button id="manualSubmit" type="button" style="margin-top:10px;">Check In</button>
     </div>
-  </div>
+  </section>
 </div>
 
-<p style="margin-top:28px;"><a href="{% url 'staff_dashboard' %}">← Back to Dashboard</a></p>
+<p style="margin-top:28px;"><a href="{% url 'staff_dashboard' %}">Back to overview</a></p>
 
 <script>
 const CSRF_TOKEN = '{{ csrf_token }}';
 
-navigator.mediaDevices.getUserMedia({ video: true })
+navigator.mediaDevices?.getUserMedia({ video: true })
   .then(s => { document.getElementById('video').srcObject = s; })
   .catch(err => {
     document.getElementById('result').innerText =
@@ -54,9 +55,9 @@ function showDetectResult(data) {
   const manualBox = document.getElementById('manualEntry');
 
   if (data.error) {
-    el.innerHTML = '<span style="color:var(--red); font-weight:600;">❌ ' + data.error + '</span>';
+    el.textContent = data.error;
     confirmBox.style.display = 'none';
-    manualBox.style.display = 'none';
+    manualBox.style.display = 'block';
     return;
   }
   if (!data.plate) {
@@ -65,10 +66,10 @@ function showDetectResult(data) {
     manualBox.style.display = 'block';
     return;
   }
-  el.innerHTML = 'Detected plate (confidence: ' + Math.round(data.confidence) + '%) — please confirm below.';
+  el.textContent = 'Detected plate (confidence: ' + Math.round(data.confidence) + '%) — please confirm below.';
   document.getElementById('confirmPlate').value = data.plate;
   confirmBox.style.display = 'block';
-  manualBox.style.display = 'none';
+  manualBox.style.display = 'block';
 }
 
 function showFinalResult(data) {
@@ -76,11 +77,10 @@ function showFinalResult(data) {
   document.getElementById('confirmBox').style.display = 'none';
   document.getElementById('manualEntry').style.display = 'none';
   if (data.error) {
-    el.innerHTML = '<span style="color:var(--red); font-weight:600;">❌ ' + data.error + '</span>' + (data.plate ? '<br><span style="color:var(--muted); font-size:14px;">Plate: ' + data.plate + '</span>' : '');
+    el.textContent = data.error;
   } else if (data.slot_id) {
-    el.innerHTML = '<div style="color:var(--green); font-weight:700; font-size:20px;">✅ Plate: ' + data.plate + '</div>' +
-      '<div style="margin-top:8px;">Slot assigned: <strong style="font-size:22px; color:var(--primary);">' + data.slot_id + '</strong></div>' +
-      '<div style="margin-top:8px; color:var(--muted);">🚧 Barrier opening...</div>';
+    document.getElementById('confirmBox').style.display = 'none';
+    el.textContent = `Checked in: ${data.plate}\nSlot: ${data.slot_id}\nBarrier opening…`;
   }
 }
 

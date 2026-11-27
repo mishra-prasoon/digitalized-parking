@@ -1,6 +1,10 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.db import connections
+from django.test import Client, TestCase, TransactionTestCase, skipUnlessDBFeature
 from django.urls import reverse
 from django.utils import timezone
 
@@ -80,3 +84,49 @@ class CancelBookingViewTests(TestCase):
         self.assertRedirects(response, reverse('my_bookings'))
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, Booking.Status.CANCELLED)
+
+    def test_confirmation_rejects_inactive_slot(self):
+        self.slot.is_active = False
+        self.slot.save(update_fields=['is_active'])
+        self.client.force_login(self.user1)
+        response = self.client.post(reverse('confirm_slot_booking'), {
+            'slot': self.slot.pk,
+            'vehicle': self.vehicle1.pk,
+            'start': self.booking.start_time.isoformat(),
+            'end': self.booking.end_time.isoformat(),
+        })
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(Booking.objects.count(), 1)
+
+@skipUnlessDBFeature('has_select_for_update')
+class ConcurrentBookingTests(TransactionTestCase):
+    def test_overlapping_confirmations_are_serialized(self):
+        slot = ParkingSlot.objects.create(slot_id='A-101', zone_name='Ground floor')
+        start = timezone.now() + timezone.timedelta(hours=1)
+        end = start + timezone.timedelta(hours=1)
+        first = CustomUser.objects.create_user(username='first')
+        second = CustomUser.objects.create_user(username='second')
+        vehicles = [
+            Vehicle.objects.create(owner=first, plate='UP65AB1234'),
+            Vehicle.objects.create(owner=second, plate='DL01XY9999'),
+        ]
+        barrier = Barrier(2)
+
+        def confirm(vehicle):
+            try:
+                client = Client()
+                client.force_login(vehicle.owner)
+                barrier.wait(timeout=5)
+                response = client.post(reverse('confirm_slot_booking'), {
+                    'slot': slot.pk, 'vehicle': vehicle.pk,
+                    'start': start.isoformat(), 'end': end.isoformat(),
+                })
+                return response.url
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            urls = list(executor.map(confirm, vehicles))
+
+        self.assertCountEqual(urls, [reverse('my_bookings'), reverse('create_booking')])
+        self.assertEqual(Booking.objects.filter(slot=slot).count(), 1)

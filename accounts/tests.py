@@ -77,3 +77,27 @@ class AccessControlTests(TestCase):
         self.client.login(username='grace', password='a-strong-pass-1')
         response = self.client.get(reverse('staff_dashboard'))
         self.assertEqual(response.status_code, 200)
+
+class ParkingReportTests(TestCase):
+    def test_day_with_only_exits_is_reported(self):
+        from datetime import datetime, timedelta, timezone as utc
+        from unittest.mock import patch
+
+        from core.models import ParkingSlot, Vehicle
+        from parking.models import Transaction
+
+        staff = CustomUser.objects.create_user(username='report-staff', role=CustomUser.Role.STAFF)
+        self.client.force_login(staff)
+        slot = ParkingSlot.objects.create(slot_id='A-101', zone_name='Ground floor')
+        vehicle = Vehicle.objects.create(plate='UP65AB1234')
+        now = datetime(2026, 11, 20, 12, tzinfo=utc.utc)
+        txn = Transaction.objects.create(
+            slot=slot, vehicle=vehicle, status=Transaction.Status.CLOSED, exit_time=now
+        )
+        Transaction.objects.filter(pk=txn.pk).update(entry_time=now - timedelta(days=8))
+        with patch('accounts.reports_views.timezone.now', return_value=now):
+            response = self.client.get(reverse('reports_home'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['daily_occupancy'], [
+            {'day': now.date(), 'entered': 0, 'exited': 1},
+        ])

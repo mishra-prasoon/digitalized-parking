@@ -34,6 +34,16 @@ class CreateOrderTests(TestCase):
         self.assertEqual(payment.razorpay_order_id, 'order_fake123')
         self.assertEqual(payment.status, Payment.Status.CREATED)
 
+    @patch('payments.services.razorpay.Client')
+    def test_retry_reuses_original_order(self, client_cls):
+        create = client_cls.return_value.order.create
+        create.return_value = {'id': 'order_first'}
+        first, _ = create_order(self.txn)
+        retry, order = create_order(self.txn)
+        self.assertEqual(retry.pk, first.pk)
+        self.assertEqual(order['id'], 'order_first')
+        create.assert_called_once()
+
     def test_create_order_rejects_non_awaiting_transaction(self):
         self.txn.status = Transaction.Status.CLOSED
         self.txn.save()

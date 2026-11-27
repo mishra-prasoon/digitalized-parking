@@ -1,4 +1,4 @@
-import json
+from secrets import compare_digest
 
 from django.conf import settings
 from django.http import JsonResponse
@@ -10,7 +10,9 @@ from .pipeline import read_plate_from_bytes, vote_across_frames
 
 
 def _check_device_key(request):
-    return request.headers.get('X-Device-Key') == settings.DEVICE_API_KEY and bool(settings.DEVICE_API_KEY)
+    return bool(settings.DEVICE_API_KEY) and compare_digest(
+        request.headers.get('X-Device-Key', '').encode(), settings.DEVICE_API_KEY.encode()
+    )
 
 
 @csrf_exempt
